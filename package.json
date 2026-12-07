@@ -1,6 +1,6 @@
 {
-  "name": "express-static-gzip",
-  "version": "3.0.2",
+  "name": "@ijs/express-static-gzip",
+  "version": "3.1.2",
   "description": "simple wrapper on top of express.static, that allows serving pre-gziped files",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -85,5 +85,12 @@
     "request": "^2.87.0",
     "rollup": "^3.30.0",
     "typescript": "~7.0.2"
+  },
+  "allowScripts": {
+    "fsevents@2.3.3": true
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }
