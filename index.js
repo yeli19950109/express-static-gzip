@@ -1,6 +1,8 @@
-let fs = require("fs");
+const fs = require("fs").promises;
+const { resolve } = require("path");
 var parseUrl = require('parseurl')
 let serveStatic = require("serve-static");
+const vary = require("vary");
 let mime = require("mime-types");
 let sanitizeOptions = require("./util/options").sanitizeOptions;
 let findEncoding = require("./util/encoding-selection").findEncoding;
@@ -32,11 +34,17 @@ function sendBadRequest(res, message) {
 function expressStaticGzipMiddleware(root, options) {
   let opts = sanitizeOptions(options);
   let serveStaticMiddleware = serveStatic(root, opts.serveStatic || null);
+  const rootPath = resolve(root);
   let compressions = [];
   let files = {};
+  let scanComplete = false;
+  let scanError;
 
   registerCompressionsFromOptions();
-  parseRootDirForCompressedFiles();
+  findCompressedFilesInDirectory(rootPath).then(
+    () => { scanComplete = true; },
+    error => { scanError = error; }
+  );
 
   return expressStaticGzip;
 
@@ -54,11 +62,17 @@ function expressStaticGzipMiddleware(root, options) {
       return;
     }
 
-    let fileWithMatchingPath = files[path];
-    if (fileWithMatchingPath) {
-      // The Vary Header is required for caching proxies to work properly
-      res.setHeader("Vary", "Accept-Encoding");
+    if (scanError) {
+      req.url = originalURL;
+      return next(scanError);
+    }
 
+    const fileWithMatchingPath = scanComplete && files[path];
+    if (!scanComplete || fileWithMatchingPath) {
+      vary(res, "Accept-Encoding");
+    }
+
+    if (fileWithMatchingPath) {
       let compression = findEncoding(
         clientsAcceptedEncodings,
         fileWithMatchingPath.compressions,
@@ -117,23 +131,22 @@ function expressStaticGzipMiddleware(root, options) {
     }
   }
 
-  function parseRootDirForCompressedFiles() {
-    if (compressions.length > 0) {
-      findCompressedFilesInDirectory(root);
+  async function findCompressedFilesInDirectory(directoryPath) {
+    let entries;
+    try {
+      entries = await fs.readdir(directoryPath, { withFileTypes: true });
+    } catch (err) {
+      if (err.code === "ENOENT") return;
+      throw err;
     }
-  }
 
-  function findCompressedFilesInDirectory(directoryPath) {
-    if (!fs.existsSync(directoryPath)) return;
-
-    let filesInDirectory = fs.readdirSync(directoryPath);
-    for (let file of filesInDirectory) {
-      let filePath = directoryPath + "/" + file;
-      let stats = fs.statSync(filePath);
+    for (const entry of entries) {
+      const filePath = directoryPath + "/" + entry.name;
+      const stats = entry.isSymbolicLink() ? await fs.stat(filePath) : entry;
       if (stats.isDirectory()) {
-        findCompressedFilesInDirectory(filePath);
+        await findCompressedFilesInDirectory(filePath);
       } else {
-        addMatchingCompressionsToFile(file, filePath);
+        addMatchingCompressionsToFile(entry.name, filePath);
       }
     }
   }
@@ -160,7 +173,7 @@ function expressStaticGzipMiddleware(root, options) {
    */
   function addCompressionToFile(filePath, compression) {
     let srcFilePath = filePath
-      .replace(root, "")
+      .replace(rootPath, "")
       .replace(compression.fileExtension, "");
     let existingFile = files[srcFilePath];
     if (!existingFile) {

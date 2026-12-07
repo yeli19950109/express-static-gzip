@@ -88,7 +88,7 @@ Compressions are selected in the following order if a file is requested from the
 
 For more details see [here](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Accept-Encoding), but not all of it is implemented at the moment.
 
-When the middleware is created it will check the given root folder and all subfolders for files matching the registered compression. **Adding files later to the folder will not be recognized by the middleware.**
+Creating the middleware starts a one-time asynchronous scan of the root folder and its subfolders for files matching the registered compression formats. During the scan, requests are served immediately from the original files. If only a compressed copy exists, a request for the original URL follows the usual missing-file behavior (404 by default). Once the scan completes, subsequent requests use the client's accepted encodings to select a version. Restart the middleware to discover compressed files added after the scan.
 
 # Available options
 
