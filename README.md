@@ -21,6 +21,8 @@ Simplest use case is to either have a folder with only .gz files, or you have a 
     $ npm install express-static-gzip
 ```
 
+To build from a checkout, run `npm ci`. It compiles the TypeScript 7 sources into `dist/`. Use `npm run build` after editing the source and `npm test` to rebuild and run the tests.
+
 # v3.0
 
 This version updates express (v5) and serve-static (v2) dependencies to new major versions.
@@ -51,12 +53,14 @@ This version updates express (v5) and serve-static (v2) dependencies to new majo
 In case you just want to serve gzipped files only, this simple example would do:
 
 ```javascript
-var express = require("express");
-var expressStaticGzip = require("express-static-gzip");
-var app = express();
+import express from "express";
+import expressStaticGzip from "express-static-gzip";
+const app = express();
 
 app.use("/", expressStaticGzip("/my/rootFolder/"));
 ```
+
+TypeScript users can import the `ExpressStaticGzipOptions` and `Compression` types by name. CommonJS applications can continue to use `const expressStaticGzip = require("express-static-gzip")`.
 
 While gzip compression is always enabled you now have the choice to add other types of compressions using the *options* object. Currently *brotli* can be enabled using the **options.enableBrotli** flag.
 All other compressions need to be added by passing an array to **options.customCompressions**.
@@ -65,9 +69,9 @@ The *options.serveStatic* section is passed to the underlying `serve-static` mid
 The following example will show how to add brotli and deflate (with file extension *.zz*) to the middleware (it will still support gzip) and force brotli to be used if available (`orderPreference`):
 
 ```javascript
-var express = require('express');
-var expressStaticGzip = require('express-static-gzip');
-var app = express();
+import express from 'express';
+import expressStaticGzip from 'express-static-gzip';
+const app = express();
 
 app.use('/', expressStaticGzip('/my/rootFolder/', {
     enableBrotli: true,

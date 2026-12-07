@@ -1,6 +1,7 @@
-const expect = require('chai').expect;
-const { sanitizeOptions } = require('../util/options');
+import chai from 'chai';
+import { sanitizeOptions } from 'express-static-gzip/util/options.js';
 
+const { expect } = chai;
 describe('option', function () {
     it('should handle no options provided', function () {
         const res = sanitizeOptions();

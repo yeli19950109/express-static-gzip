@@ -1,94 +1,45 @@
-module.exports = {
-    sanitizeOptions: sanitizeOptions
-};
+import type { ServeStaticOptions } from "serve-static";
+import type { ExpressStaticGzipOptions } from "../types.mjs";
 
-/**
- * Prepares the options object for later use. Strips away any options used for serve-static.
- * Removes problematic options from the input options object.
- * @param {expressStaticGzip.ExpressStaticGzipOptions} userOptions 
- * @returns {expressStaticGzip.ExpressStaticGzipOptions}
- */
-function sanitizeOptions(userOptions) {
-    userOptions = userOptions || {};
+const staticOptionKeys = [
+    "cacheControl", "dotfiles", "etag", "extensions", "index", "fallthrough",
+    "immutable", "lastModified", "maxAge", "redirect", "setHeaders"
+] as const;
 
-    /**
-     * @type {expressStaticGzip.ExpressStaticGzipOptions}
-     */
-    let sanitizedOptions = {
-        index: getIndexValue(userOptions)
-    }
+export function sanitizeOptions(options?: ExpressStaticGzipOptions | null): ExpressStaticGzipOptions {
+    const userOptions = options ?? {};
+    const sanitizedOptions: ExpressStaticGzipOptions = { index: getIndexValue(userOptions) };
 
-    if (typeof (userOptions.enableBrotli) !== "undefined") {
+    if (userOptions.enableBrotli !== undefined) {
         sanitizedOptions.enableBrotli = !!userOptions.enableBrotli;
     }
-
-    if (typeof (userOptions.customCompressions) === "object") {
+    if (typeof userOptions.customCompressions === "object") {
         sanitizedOptions.customCompressions = userOptions.customCompressions;
     }
-
-    if (typeof (userOptions.orderPreference) === "object") {
+    if (typeof userOptions.orderPreference === "object") {
         sanitizedOptions.orderPreference = userOptions.orderPreference;
     }
-
-    prepareServeStaticOptions(userOptions, sanitizedOptions);
-
-    return sanitizedOptions;
-}
-
-/**
- * 
- * @param {expressStaticGzip.ExpressStaticGzipOptions} userOptions 
- * @param {expressStaticGzip.ExpressStaticGzipOptions} sanitizedOptions
- */
-function prepareServeStaticOptions(userOptions, sanitizedOptions) {
-    if (typeof (userOptions.serveStatic) !== 'undefined') {
+    if (userOptions.serveStatic !== undefined) {
         sanitizedOptions.serveStatic = userOptions.serveStatic;
     }
 
-    copyServeStaticOptions(userOptions, sanitizedOptions);
-}
-
-/**
- * Used to be backwards compatible by copying options in root level to the serveStatic options property.
- * @param {expressStaticGzip.ExpressStaticGzipOptions} userOptions 
- * @param {expressStaticGzip.ExpressStaticGzipOptions} sanitizedOptions 
- */
-function copyServeStaticOptions(userOptions, sanitizedOptions) {
-    var staticGzipOptionsProperties = ['cacheControl', 'dotfiles', 'etag', 'extensions', 'index', 'fallthrough', 'immutable', 'lastModified', 'maxAge', 'redirect', 'setHeaders'];
-
-    for (var propertyIdx in staticGzipOptionsProperties) {
-        var property = staticGzipOptionsProperties[propertyIdx];
-
-        if (typeof (userOptions[property]) !== 'undefined' && (!sanitizedOptions.serveStatic || typeof (sanitizedOptions.serveStatic[property]) === 'undefined')) {
-            setStaticGzipOptionsProperty(sanitizedOptions, property, userOptions[property]);
+    // Older callers may still pass serve-static options at the top level.
+    function copyOption<K extends typeof staticOptionKeys[number]>(key: K) {
+        const value: ServeStaticOptions[K] = userOptions[key];
+        if (value !== undefined && sanitizedOptions.serveStatic?.[key] === undefined) {
+            const target = sanitizedOptions.serveStatic ??= {};
+            target[key] = value;
         }
     }
+    staticOptionKeys.forEach(copyOption);
+    return sanitizedOptions;
 }
 
-/**
- * 
- * @param {expressStaticGzip.ExpressStaticGzipOptions} sanitizedOptions 
- * @param {string} property 
- * @param {any} value 
- */
-function setStaticGzipOptionsProperty(sanitizedOptions, property, value) {
-    if (typeof (sanitizedOptions.serveStatic) !== 'object') {
-        sanitizedOptions.serveStatic = {};
-    }
-
-    sanitizedOptions.serveStatic[property] = value;
-}
-
-/**
- * Takes care of retrieving the index value, by also checking the deprecated `indexFromEmptyFile`
- * @param {expressStaticGzip.ExpressStaticGzipOptions} options 
- */
-function getIndexValue(options) {
-    if (typeof (options.indexFromEmptyFile) === "undefined" && typeof (options.index) !== "undefined") {
+function getIndexValue(options: ExpressStaticGzipOptions) {
+    if (options.indexFromEmptyFile === undefined && options.index !== undefined) {
         return options.index;
-    } else if (typeof (options.index) === "undefined" && typeof (options.indexFromEmptyFile) !== "undefined") {
+    } else if (options.index === undefined && options.indexFromEmptyFile !== undefined) {
         return options.indexFromEmptyFile;
-    } else {
-        return 'index.html';
     }
+    return "index.html";
 }

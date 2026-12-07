@@ -1,15 +1,32 @@
-const expect = require('chai').expect;
-const fs = require('fs').promises;
+import { createRequire } from 'node:module';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import fs from 'node:fs/promises';
+import chai from 'chai';
+import express from 'express';
+import requestClient from 'request';
+import serveStaticGzip from 'express-static-gzip';
 
-const express = require('express');
-const request = require('request').defaults({ followRedirect: false });
-const serveStaticGzip = require('../index');
+const { expect } = chai;
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const request = requestClient.defaults({ followRedirect: false });
 
 describe('End to end', function () {
     let server;
 
     afterEach(function () {
         server.close();
+    });
+
+    it('should serve gzip through the CommonJS package entry', async function () {
+        const require = createRequire(import.meta.url);
+        const app = express();
+        app.use(require('express-static-gzip')(__dirname + '/wwwroot'));
+        server = app.listen(8181);
+
+        const resp = await waitForResponse('/index.html', { 'accept-encoding': 'gzip' },
+            response => response.headers['content-encoding'] === 'gzip');
+        expect(resp.body).to.equal('index.html.gz');
     });
 
     it('should serve originals until the entire compression index is ready', async function () {

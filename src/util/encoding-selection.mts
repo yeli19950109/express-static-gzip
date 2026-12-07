@@ -1,15 +1,15 @@
+import type { Compression } from "../types.mjs";
+
 // see https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Accept-Encoding
 
 // Indicates the identity function (i.e. no compression, nor modification)
 const IDENTITY = 'identity';
 
-/**
- *
- * @param {string} acceptEncoding Content of the accept-encoding header
- * @param {{encodingName: string, fileExtension: string}[]} availableCompressions
- * @param {string[]} preference
- */
-function findEncoding(acceptEncoding, availableCompressions, preference) {
+export function findEncoding(
+  acceptEncoding: string | undefined,
+  availableCompressions: Compression[],
+  preference?: string[]
+): Compression | null {
   if (acceptEncoding) {
     let sortedEncodingList = parseEncoding(acceptEncoding);
     sortedEncodingList = takePreferenceIntoAccount(
@@ -26,8 +26,8 @@ function findEncoding(acceptEncoding, availableCompressions, preference) {
 }
 
 function findFirstMatchingCompression(
-  sortedEncodingList,
-  availableCompressions
+  sortedEncodingList: string[],
+  availableCompressions: Compression[]
 ) {
   for (const encoding of sortedEncodingList) {
     if (encoding === IDENTITY) {
@@ -42,12 +42,7 @@ function findFirstMatchingCompression(
   return null;
 }
 
-/**
- *
- * @param {string[]} sortedEncodingList
- * @param {string[]} preferences
- */
-function takePreferenceIntoAccount(sortedEncodingList, preferences) {
+function takePreferenceIntoAccount(sortedEncodingList: string[], preferences?: string[]) {
   if (!preferences || preferences.length === 0) {
     return sortedEncodingList;
   }
@@ -65,11 +60,7 @@ function takePreferenceIntoAccount(sortedEncodingList, preferences) {
   return sortedEncodingList;
 }
 
-/**
- *
- * @param {string} acceptedEncoding
- */
-function parseEncoding(acceptedEncoding) {
+function parseEncoding(acceptedEncoding: string) {
   return acceptedEncoding
     .split(',')
     .map((encoding) => parseQuality(encoding))
@@ -78,28 +69,8 @@ function parseEncoding(acceptedEncoding) {
     .map((encoding) => encoding.name);
 }
 
-/**
- * Parses the quality value of an entry. Empty value will be set to 1.
- * @param {string} encoding
- * @returns {{name: string, q: number}[]}
- */
-function parseQuality(encoding) {
-  let eSplit = encoding.split(';');
-  try {
-    if (eSplit.length > 1) {
-      const num = eSplit[1].trim().match(/q=(.*)/)[1];
-      return {
-        name: eSplit[0].trim(),
-        q: parseFloat(num),
-      };
-    }
-  } catch (ex) {}
-  return {
-    name: eSplit[0].trim(),
-    q: 1,
-  };
+function parseQuality(encoding: string) {
+  const [name, parameter] = encoding.split(';');
+  const quality = parameter?.trim().match(/q=(.*)/);
+  return { name: name.trim(), q: quality ? parseFloat(quality[1]) : 1 };
 }
-
-module.exports = {
-  findEncoding: findEncoding,
-};

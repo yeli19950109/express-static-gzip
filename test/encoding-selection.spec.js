@@ -1,6 +1,7 @@
-const expect = require('chai').expect;
-const { findEncoding } = require('../util/encoding-selection');
+import chai from 'chai';
+import { findEncoding } from 'express-static-gzip/util/encoding-selection.js';
 
+const { expect } = chai;
 describe('encoding-selection', function () {
     const GZIP = { encodingName: "gzip", fileExtension: 'gz' };
     const BROTLI = { encodingName: "br", fileExtension: 'br' };

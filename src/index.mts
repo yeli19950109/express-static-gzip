@@ -1,15 +1,24 @@
-const fs = require("fs").promises;
-const { resolve } = require("path");
-var parseUrl = require('parseurl')
-let serveStatic = require("serve-static");
-const vary = require("vary");
-let mime = require("mime-types");
-let sanitizeOptions = require("./util/options").sanitizeOptions;
-let findEncoding = require("./util/encoding-selection").findEncoding;
+import fs from "node:fs/promises";
+import { resolve } from "node:path";
+import type { NextFunction, Request, RequestHandler, Response } from "express";
+import mime from "mime-types";
+import parseUrl from "parseurl";
+import serveStatic from "serve-static";
+import vary from "vary";
+import { findEncoding } from "./util/encoding-selection.mjs";
+import { sanitizeOptions } from "./util/options.mjs";
+import type { Compression, ExpressStaticGzipOptions } from "./types.mjs";
 
-module.exports = expressStaticGzipMiddleware;
+export type { Compression, ExpressStaticGzipOptions } from "./types.mjs";
+export default expressStaticGzipMiddleware;
 
-function sendBadRequest(res, message) {
+// Preserve the option types available on the callable CommonJS export.
+declare namespace expressStaticGzipMiddleware {
+  export type Compression = import("./types.mjs").Compression;
+  export type ExpressStaticGzipOptions = import("./types.mjs").ExpressStaticGzipOptions;
+}
+
+function sendBadRequest(res: Response, message: string) {
   if (typeof res.status === "function" && typeof res.send === "function") {
     res.status(400).send(message);
     return;
@@ -24,21 +33,15 @@ function sendBadRequest(res, message) {
   res.end(message);
 }
 
-/**
- * Generates a middleware function to serve pre-compressed files. It is build on top of serveStatic.
- * The pre-compressed files need to be placed next to the original files, in the provided `root` directory.
- * @param { string } root: directory to staticly serve files from
- * @param { expressStaticGzip.ExpressStaticGzipOptions } options: options to change module behaviour
- * @returns express middleware function
- */
-function expressStaticGzipMiddleware(root, options) {
+/** Serve pre-compressed files alongside the originals in the given root directory. */
+function expressStaticGzipMiddleware(root: string, options?: ExpressStaticGzipOptions): RequestHandler {
   let opts = sanitizeOptions(options);
-  let serveStaticMiddleware = serveStatic(root, opts.serveStatic || null);
+  let serveStaticMiddleware = serveStatic(root, opts.serveStatic);
   const rootPath = resolve(root);
-  let compressions = [];
-  let files = {};
+  const compressions: Compression[] = [];
+  const files: Record<string, { compressions: Compression[] }> = {};
   let scanComplete = false;
-  let scanError;
+  let scanError: unknown;
 
   registerCompressionsFromOptions();
   findCompressedFilesInDirectory(rootPath).then(
@@ -48,7 +51,7 @@ function expressStaticGzipMiddleware(root, options) {
 
   return expressStaticGzip;
 
-  function expressStaticGzip(req, res, next) {
+  function expressStaticGzip(req: Request, res: Response, next: NextFunction) {
     let originalURL = req.url;
     changeUrlFromDirectoryToIndexFile(req);
 
@@ -58,7 +61,7 @@ function expressStaticGzipMiddleware(root, options) {
     try {
       path = decodeURIComponent(req.path);
     } catch (e) {
-      sendBadRequest(res, e.message);
+      sendBadRequest(res, e instanceof Error ? e.message : String(e));
       return;
     }
 
@@ -106,9 +109,9 @@ function expressStaticGzipMiddleware(root, options) {
     registerCompression("gzip", "gz");
   }
 
-  function convertToCompressedRequest(req, res, compression) {
+  function convertToCompressedRequest(req: Request, res: Response, compression: Compression) {
     let type = mime.lookup(req.path);
-    let charset = mime.charsets.lookup(type);
+    let charset = type && mime.charsets.lookup(type);
     let search = req.url.split("?").splice(1).join("?");
 
     if (search !== "") {
@@ -123,20 +126,20 @@ function expressStaticGzipMiddleware(root, options) {
     );
   }
 
-  function changeUrlFromDirectoryToIndexFile(req) {
+  function changeUrlFromDirectoryToIndexFile(req: Request) {
     const parts = req.url.split('?');
-    if (opts.index && parts[0].endsWith("/") && parseUrl.original(req).pathname.endsWith("/")) {
+    if (opts.index && parts[0].endsWith("/") && parseUrl.original(req)?.pathname?.endsWith("/")) {
       parts[0] += opts.index;
       req.url = parts.length > 1 ? parts.join('?') : parts[0];
     }
   }
 
-  async function findCompressedFilesInDirectory(directoryPath) {
+  async function findCompressedFilesInDirectory(directoryPath: string): Promise<void> {
     let entries;
     try {
       entries = await fs.readdir(directoryPath, { withFileTypes: true });
     } catch (err) {
-      if (err.code === "ENOENT") return;
+      if (err instanceof Error && "code" in err && err.code === "ENOENT") return;
       throw err;
     }
 
@@ -151,13 +154,7 @@ function expressStaticGzipMiddleware(root, options) {
     }
   }
 
-  /**
-   * Takes a filename and checks if there is any compression type matching the file extension.
-   * Adds all matching compressions to the file.
-   * @param {string} fileName
-   * @param {string} fillFilePath
-   */
-  function addMatchingCompressionsToFile(fileName, fullFilePath) {
+  function addMatchingCompressionsToFile(fileName: string, fullFilePath: string) {
     for (let compression of compressions) {
       if (fileName.endsWith(compression.fileExtension)) {
         addCompressionToFile(fullFilePath, compression);
@@ -166,12 +163,7 @@ function expressStaticGzipMiddleware(root, options) {
     }
   }
 
-  /**
-   * Adds the compression to the file's list of available compressions
-   * @param {string} filePath
-   * @param {Compression} compression
-   */
-  function addCompressionToFile(filePath, compression) {
+  function addCompressionToFile(filePath: string, compression: Compression) {
     let srcFilePath = filePath
       .replace(rootPath, "")
       .replace(compression.fileExtension, "");
@@ -183,38 +175,9 @@ function expressStaticGzipMiddleware(root, options) {
     }
   }
 
-  /**
-   * Registers a new compression to the module.
-   * @param {string} encodingName
-   * @param {string} fileExtension
-   */
-  function registerCompression(encodingName, fileExtension) {
-    if (!findCompressionByName(encodingName)) {
-      compressions.push(new Compression(encodingName, fileExtension));
+  function registerCompression(encodingName: string, fileExtension: string) {
+    if (!compressions.some(compression => compression.encodingName === encodingName)) {
+      compressions.push({ encodingName, fileExtension: "." + fileExtension });
     }
-  }
-
-  /**
-   * @param {string} encodingName
-   * @param {string} fileExtension
-   * @returns {{encodingName:string, fileExtension:string}}
-   */
-  function Compression(encodingName, fileExtension) {
-    this.encodingName = encodingName;
-    this.fileExtension = "." + fileExtension;
-  }
-
-  /**
-   * @param {string} encodingName
-   * @returns {{encodingName:string, fileExtension:string}}
-   */
-  function findCompressionByName(encodingName) {
-    for (let compression of compressions) {
-      if (compression.encodingName === encodingName) {
-        return compression;
-      }
-    }
-
-    return null;
   }
 }
